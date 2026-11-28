@@ -27,23 +27,24 @@ sudo -H -u "$TARGET_USERNAME" bash -c '
         echo pi already installed
     fi
     pi install npm:pi-llama-cpp
+    pi install npm:pi-strata
     pi install npm:pi-web-access
     pi install npm:pi-playwright
 '
 
-if [ ! -e /home/$TARGET_USERNAME/.opencode/bin/opencode ]; then 
+if [ ! -e /home/$TARGET_USERNAME/.opencode/bin/opencode ]; then
     curl -fsSL https://opencode.ai/install | sudo -u $TARGET_USERNAME bash
 else
     echo opencode already installed
 fi
 
-if [ ! -e /home/$TARGET_USERNAME/.local/bin/claude ]; then 
+if [ ! -e /home/$TARGET_USERNAME/.local/bin/claude ]; then
     curl -fsSL https://claude.ai/install.sh | sudo -u $TARGET_USERNAME bash
 else
     echo claude already installed
 fi
 
-if [ ! -e /home/$TARGET_USERNAME/.local/bin/codex ]; then 
+if [ ! -e /home/$TARGET_USERNAME/.local/bin/codex ]; then
     curl -fsSL https://chatgpt.com/codex/install.sh | sudo -H -u "$TARGET_USERNAME" env CODEX_NON_INTERACTIVE=1 sh
 else
     echo codex already installed
