@@ -37,6 +37,8 @@ fi
 
 pacman -S --needed --noconfirm pipewire-jack
 
+bash "/home/$TARGET_USERNAME/dotfiles/osinstall/derivations/audio.sh"
+
 pacman -S --needed --noconfirm \
     usbutils \
     ntfs-3g \

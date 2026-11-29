@@ -30,6 +30,8 @@ zypper in -y pipewire \
 
 zypper install --force-resolution -y pipewire-jack
 
+bash "/home/$TARGET_USERNAME/dotfiles/osinstall/derivations/audio.sh"
+
 zypper in -y \
     ntfs-3g \
     ifuse \
