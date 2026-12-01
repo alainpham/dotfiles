@@ -15,28 +15,34 @@ case "$ID" in
 esac
 echo "detected OS : $OS"
 
-# Optional first arg: vars name (e.g. ubvm) -> vars/ubvm.sh, no prompt.
-if [[ -n "${1:-}" ]]; then
-    file="$SCRIPT_DIR/vars/${1%.sh}.sh"
-    if [[ ! -f "$file" ]]; then
-        echo "Vars file not found: $file" >&2
+# Accept a profile name from vars/ or a relative or absolute script path.
+if (( $# > 0 )); then
+    case "$1" in
+        */*) file="$1" ;;
+        *)   file="$SCRIPT_DIR/vars/${1%.sh}.sh" ;;
+    esac
+    if [[ ! -f "$file" || ! -r "$file" ]]; then
+        echo "Cannot read vars file: $file" >&2
         exit 1
     fi
     echo "Using vars: $file"
-    export TARGETVARS=$file
-    cat $TARGETVARS
 else
+    file=""
     select file in "$SCRIPT_DIR/vars/"*.sh; do
         if [[ -n "$file" ]]; then
             echo "You selected: $file"
-            export TARGETVARS=$file
-            cat $TARGETVARS
             break
         else
             echo "Invalid selection. Please try again."
         fi
     done
+    if [[ -z "$file" ]]; then
+        echo "No vars file selected." >&2
+        exit 1
+    fi
 fi
+export TARGETVARS="$file"
+cat -- "$TARGETVARS"
 
 # select file in "$SCRIPT_DIR/hw/"*.sh; do
 #     if [[ -n $file ]]; then
@@ -52,7 +58,7 @@ fi
 
 #####################
 echo copy vars.sh file
-cp $TARGETVARS /etc/profile.d/vars.sh
+cp -- "$TARGETVARS" /etc/profile.d/vars.sh
 chmod 644 /etc/profile.d/vars.sh
 source /etc/profile.d/vars.sh
 
