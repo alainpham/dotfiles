@@ -11,7 +11,7 @@ export SDL_GAMECONTROLLERCONFIG="0300d859bc2000000055000010010000,PS3 Controller
 
 if command -v xrandr >/dev/null 2>&1 && [ "$DISPLAY" = ":0" ]; then
 
-    if [ -f ~/.xdpi ]; then 
+    if [ -f ~/.xdpi ]; then
         export XDPI=$(cat ~/.xdpi)
     else
         export XDPI=96
@@ -20,9 +20,9 @@ if command -v xrandr >/dev/null 2>&1 && [ "$DISPLAY" = ":0" ]; then
     xrandr --dpi "$XDPI"
 
     export WINIT_X11_SCALE_FACTOR=$(awk -v xdpi="$XDPI" 'BEGIN { printf "%.2f\n", xdpi/96 }')
+    export GPUI_X11_SCALE_FACTOR=${WINIT_X11_SCALE_FACTOR}
     export XCURSOR_THEME="Adwaita"
     export XCURSOR_SIZE=24
     [ -f ~/.Xresources ] && xrdb -merge ~/.Xresources && echo ".Xresources loaded">>~/.xinit.log
 
 fi
-
