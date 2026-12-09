@@ -27,7 +27,6 @@ sudo -H -u "$TARGET_USERNAME" bash -c '
         echo pi already installed
     fi
     pi install npm:pi-llama-cpp
-    pi install npm:pi-strata
     pi install npm:pi-web-access
     pi install npm:pi-playwright
 '
