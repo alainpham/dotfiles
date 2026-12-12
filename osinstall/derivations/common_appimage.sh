@@ -13,12 +13,16 @@ for v in "${required_vars[@]}"; do
 done
 
 
-if [ ! -f /opt/appimages/${APPNAME}.AppImage ] || [ "$(cat /opt/appimages/${APPNAME}.version 2>/dev/null)" != "${APPIMAGEVERSION}" ]; then
-    mkdir -p /opt/appimages/ 
-    wget -O /opt/appimages/${APPNAME}.AppImage ${APPIMAGEURL}
-    chmod 755 /opt/appimages/${APPNAME}.AppImage
-    echo "${APPIMAGEVERSION}" > /opt/appimages/${APPNAME}.version
-    ln -sf /opt/appimages/${APPNAME}.AppImage /usr/local/bin/${APPNAME}
+if [ ! -f "/opt/appimages/${APPNAME}.AppImage" ] || [ "$(cat "/opt/appimages/${APPNAME}.version" 2>/dev/null)" != "${APPIMAGEVERSION}" ]; then
+    mkdir -p /opt/appimages/
+    # Keep the installed image intact if downloading the update fails.
+    download=$(mktemp "/opt/appimages/${APPNAME}.XXXXXX")
+    trap 'rm -f -- "$download"' EXIT
+    wget -O "$download" "$APPIMAGEURL"
+    chmod 755 "$download"
+    mv -f -- "$download" "/opt/appimages/${APPNAME}.AppImage"
+    echo "$APPIMAGEVERSION" > "/opt/appimages/${APPNAME}.version"
+    ln -sf "/opt/appimages/${APPNAME}.AppImage" "/usr/local/bin/${APPNAME}"
 else
-    echo "${APPNAME}  already installed, skipping"
+    echo "${APPNAME} already installed, skipping"
 fi

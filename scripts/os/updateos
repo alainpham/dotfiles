@@ -1,0 +1,355 @@
+#!/bin/bash
+set -euo pipefail
+
+# Run directly or with sudo. Versioned downloads follow osinstall/sources.sh;
+# update the dotfiles checkout first to pick up newer version pins.
+preflight=false
+update_system=false
+update_flatpak=false
+update_appimage=false
+update_tool=false
+selected=false
+for arg in "$@"; do
+    case "$arg" in
+        --preflight|--dry-run) preflight=true ;;
+        --system) update_system=true; selected=true ;;
+        --flatpak|--flatpaks) update_flatpak=true; selected=true ;;
+        --appimage|--appimages) update_appimage=true; selected=true ;;
+        --tool|--tools) update_tool=true; selected=true ;;
+        --all)
+            update_system=true
+            update_flatpak=true
+            update_appimage=true
+            update_tool=true
+            selected=true
+            ;;
+        -h|--help)
+            echo 'Usage: updateos [--preflight|--dry-run] [--system] [--flatpak] [--appimage] [--tools] [--all]'
+            echo 'Choose one or more categories; the default is all categories.'
+            echo 'Preflight lists updates without installing them; --system also refreshes repository metadata.'
+            echo 'Standalone updaters without a preview are reported as unchecked.'
+            exit 0
+            ;;
+        *) echo "Unknown option: $arg" >&2; exit 1 ;;
+    esac
+done
+if ! $selected; then
+    update_system=true
+    update_flatpak=true
+    update_appimage=true
+    update_tool=true
+fi
+
+source /etc/os-release
+case "$ID" in
+    cachyos|opensuse-tumbleweed|ubuntu) ;;
+    *) echo "Unsupported OS: $ID" >&2; exit 1 ;;
+esac
+
+if [[ -r /etc/profile.d/vars.sh ]]; then
+    source /etc/profile.d/vars.sh
+fi
+export TARGET_USERNAME="${TARGET_USERNAME:-${SUDO_USER:-$(id -un)}}"
+target_home=$(getent passwd "$TARGET_USERNAME" | cut -d: -f6)
+if [[ -z "$target_home" ]]; then
+    echo "Cannot find home directory for $TARGET_USERNAME" >&2
+    exit 1
+fi
+repo="$target_home/dotfiles"
+# Also support running this script from a checkout in another location.
+script_repo=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../.." && pwd)
+if [[ -d "$script_repo/osinstall/derivations" ]]; then
+    repo=$script_repo
+fi
+
+as_root() {
+    if (( EUID == 0 )); then "$@"; else sudo -- "$@"; fi
+}
+as_user() {
+    if [[ "$(id -un)" == "$TARGET_USERNAME" ]]; then
+        "$@"
+    else
+        sudo -H -u "$TARGET_USERNAME" -- "$@"
+    fi
+}
+
+# Keep trying independent updates, but return failure if any of them failed.
+failures=()
+update() {
+    local label=$1
+    shift
+    if $preflight; then
+        row tool "$label" unknown unchecked
+        return 0
+    fi
+    echo "Updating $label"
+    if "$@"; then
+        return 0
+    else
+        failures+=("$label")
+        echo "Update failed: $label" >&2
+    fi
+}
+
+rows=()
+row() {
+    rows+=("$(printf '%s\t%s\t%s\t%s' "$1" "$2" "${3:-unknown}" "${4:-unknown}")")
+}
+
+# Capture command output so progress messages never reach the preflight table.
+check() {
+    local label=$1 empty_status=$2 status
+    shift 2
+    results=''
+    if results=$(LC_ALL=C "$@" 2>/dev/null); then
+        return 0
+    else
+        status=$?
+        results=''
+        if [[ "$empty_status" != - && "$status" == "$empty_status" ]]; then
+            return 0
+        fi
+        failures+=("$label")
+        echo "Check failed: $label (exit $status)" >&2
+        return 1
+    fi
+}
+
+# Convert package-manager output into the same four columns.
+parse_rows() {
+    local parsed line
+    if parsed=$(python3 -c '
+import json, re, sys, xml.etree.ElementTree as ET
+mode = sys.argv[1]
+data = sys.stdin.read()
+def row(kind, name, current, new):
+    print("\t".join(str(x or "unknown").replace("\t", " ").replace("\n", " ") for x in (kind, name, current, new)))
+if mode == "pacman":
+    for line in data.splitlines():
+        fields = line.split()
+        if len(fields) == 4 and fields[2] == "->":
+            row("system", fields[0], fields[1], fields[3])
+elif mode == "apt":
+    for line in data.splitlines():
+        match = re.match(r"Inst (\S+)(?: \[([^]]+)\])? \((\S+)", line)
+        if match:
+            row("system", match[1], match[2] or "not-installed", match[3])
+        match = re.match(r"Remv (\S+)(?: \[([^]]+)\])?", line)
+        if match:
+            row("system", match[1], match[2], "removed")
+elif mode == "zypper":
+    tree = ET.fromstring(data)
+    for group in tree.findall(".//install-summary/*"):
+        if group.tag not in ("to-install", "to-upgrade", "to-downgrade", "to-reinstall", "to-remove", "to-change-arch", "to-change-vendor"):
+            continue
+        for pkg in group.findall(".//solvable"):
+            if pkg.get("type", pkg.get("kind", "package")) != "package":
+                continue
+            name = pkg.get("name")
+            current = pkg.get("edition-old") or (pkg.get("edition") if group.tag in ("to-remove", "to-reinstall") else "not-installed")
+            row("system", name, current, "removed" if group.tag == "to-remove" else pkg.get("edition"))
+elif mode.startswith("flatpak"):
+    installed = {}
+    for line in sys.argv[2].splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 3:
+            installed[tuple(fields[:3])] = fields[3] if len(fields) > 3 else ""
+    for line in data.splitlines():
+        fields = line.split("\t")
+        if len(fields) < 3:
+            continue
+        key = tuple(fields[:3])
+        if key in installed:
+            current = installed[key].strip()
+            available = fields[3].strip() if len(fields) > 3 else ""
+            # Flatpak tracks builds, so equal version strings can still need updates.
+            row(mode, "/".join(key), current, available)
+elif mode == "npm":
+    for name, pkg in json.loads(data or "{}").items():
+        row("tool", name, pkg.get("current"), pkg.get("wanted"))
+' "$@" <<< "$results"); then
+        while IFS= read -r line; do
+            [[ -z "$line" ]] || rows+=("$line")
+        done <<< "$parsed"
+    else
+        failures+=("$1 output")
+        echo "Cannot parse $1 updates" >&2
+    fi
+}
+
+if $update_system; then
+    if $preflight; then
+        case "$ID" in
+            cachyos)
+                if command -v checkupdates >/dev/null 2>&1; then
+                    if check 'system packages' 2 as_user checkupdates; then parse_rows pacman; fi
+                else
+                    echo 'Note: system versions use cached metadata (checkupdates unavailable).' >&2
+                    if check 'system packages (cached)' 1 pacman -Qu; then parse_rows pacman; fi
+                fi
+                ;;
+            opensuse-tumbleweed)
+                if check 'Zypper repository metadata' - as_root zypper refresh; then
+                    if check 'system transaction' - as_root zypper --xmlout --non-interactive --no-refresh dup --dry-run; then parse_rows zypper; fi
+                fi
+                ;;
+            ubuntu)
+                if check 'APT repository metadata' - as_root apt-get update; then
+                    if check 'system transaction' - as_root apt-get --simulate --verbose-versions dist-upgrade; then parse_rows apt; fi
+                fi
+                ;;
+        esac
+    else
+        case "$ID" in
+            cachyos) update 'system packages' as_root pacman -Syu ;;
+            opensuse-tumbleweed)
+                update 'repository metadata' as_root zypper refresh
+                update 'system packages' as_root zypper dup
+                ;;
+            ubuntu)
+                # Do not upgrade with stale metadata when refreshing the lists fails.
+                if as_root apt-get update; then
+                    update 'system packages' as_root apt-get dist-upgrade
+                else
+                    failures+=('APT repository metadata')
+                fi
+                ;;
+        esac
+    fi
+fi
+
+if $update_flatpak && command -v flatpak >/dev/null 2>&1; then
+    if $preflight; then
+        for scope in system user; do
+            if [[ "$scope" == system ]]; then runner=as_root; else runner=as_user; fi
+            if check "$scope Flatpaks installed" - "$runner" flatpak list "--$scope" --columns=application,arch,branch,version; then
+                installed_flatpaks=$results
+                if check "$scope Flatpak updates" - "$runner" flatpak remote-ls "--$scope" --updates --columns=application,arch,branch,version; then
+                    parse_rows "flatpak/$scope" "$installed_flatpaks"
+                fi
+            fi
+        done
+    else
+        update 'system Flatpaks' as_root flatpak update --system -y
+        update "$TARGET_USERNAME Flatpaks" as_user flatpak update --user -y
+    fi
+fi
+
+if $update_appimage || $update_tool; then
+    if [[ -r "$repo/osinstall/sources.sh" ]]; then
+        # Use the checkout's pins without replacing the machine's installed profile.
+        source "$repo/osinstall/sources.sh"
+        appimage() {
+            local name=$1 version=$2 url=$3 installed
+            [[ -f "/opt/appimages/$name.AppImage" ]] || return 0
+            installed=$(cat "/opt/appimages/$name.version" 2>/dev/null || true)
+            [[ "$installed" != "$version" ]] || return 0
+            if $preflight; then
+                row appimage "$name" "$installed" "$version"
+                return 0
+            fi
+            update "$name AppImage (${installed:-unknown} -> $version)" as_root env \
+                APPNAME="$name" APPIMAGEVERSION="$version" APPIMAGEURL="$url" \
+                bash "$repo/osinstall/derivations/common_appimage.sh"
+        }
+        if $update_appimage; then
+            appimage cemu "$CEMU_VERSION" "https://github.com/cemu-project/Cemu/releases/download/v$CEMU_VERSION/Cemu-$CEMU_VERSION-x86_64.AppImage"
+            appimage estation "$ESDE_VERSION" "https://gitlab.com/es-de/emulationstation-de/-/package_files/$ESDE_VERSION_ID/download"
+            appimage mgba "$(date +%Y-%m)" 'https://s3.amazonaws.com/mgba/mGBA-build-latest-appimage-x64.appimage'
+            appimage mlvapp "$MLVAPP_VERSION" "https://github.com/ilia3101/MLV-App/releases/download/Qtv$MLVAPP_VERSION/MLVApp.v$MLVAPP_VERSION.Linux.x86_64.AppImage"
+            appimage pcsx2 "$PCSX2_VERSION" "https://github.com/PCSX2/pcsx2/releases/download/v$PCSX2_VERSION/pcsx2-v$PCSX2_VERSION-linux-appimage-x64-Qt.AppImage"
+            appimage ppsspp "$PPSSPP_VERSION" "https://github.com/hrydgard/ppsspp/releases/download/v$PPSSPP_VERSION/PPSSPP-v$PPSSPP_VERSION-anylinux-x86_64.AppImage"
+            appimage rpcs3 "$RPCS3_VERSION" "$RPCS3_LINK"
+            if [[ -f /opt/appimages/RetroArch-Linux-x86_64.AppImage ]]; then
+                if [[ "$(cat /opt/appimages/retroarch.version 2>/dev/null)" != "$RETROARCH_VERSION" ]]; then
+                    if $preflight; then
+                        row appimage retroarch "$(cat /opt/appimages/retroarch.version 2>/dev/null || true)" "$RETROARCH_VERSION"
+                    elif [[ -r /etc/profile.d/vars.sh ]]; then
+                        update "RetroArch and cores ($(cat /opt/appimages/retroarch.version 2>/dev/null || echo unknown) -> $RETROARCH_VERSION)" as_root env RETROARCH_UPDATE_ONLY=true \
+                            DERIVATION_SOURCES_FILE="$repo/osinstall/sources.sh" \
+                            bash "$repo/osinstall/derivations/retroarch.sh"
+                    else
+                        echo 'Skipping RetroArch: /etc/profile.d/vars.sh is missing.'
+                    fi
+                fi
+            fi
+        fi
+        if $update_tool && [[ -x /usr/local/bin/speedtest ]]; then
+            installed_speedtest=$(/usr/local/bin/speedtest --version 2>/dev/null || true)
+            if [[ "$installed_speedtest" != *" $SPEEDTEST_VERSION"* ]]; then
+                if $preflight; then
+                    row tool speedtest "$(awk '/Speedtest/ {print $NF; exit}' <<< "$installed_speedtest")" "$SPEEDTEST_VERSION"
+                else
+                    update "Speedtest (${installed_speedtest:-unknown} -> $SPEEDTEST_VERSION)" as_root bash -c '
+                        set -euo pipefail
+                        workdir=$(mktemp -d)
+                        trap "rm -rf -- \"$workdir\"" EXIT
+                        curl -fL -o "$workdir/speedtest.tgz" "https://install.speedtest.net/app/cli/ookla-speedtest-$1-linux-x86_64.tgz"
+                        tar -xzf "$workdir/speedtest.tgz" -C "$workdir" speedtest
+                        install -m 755 "$workdir/speedtest" /usr/local/bin/speedtest
+                    ' bash "$SPEEDTEST_VERSION"
+                fi
+            fi
+        fi
+    else
+        echo "Skipping versioned derivations: $repo/osinstall/sources.sh is missing." >&2
+    fi
+fi
+
+if $update_tool; then
+    if [[ -x /usr/local/bin/yt-dlp ]]; then
+        update 'yt-dlp' as_root /usr/local/bin/yt-dlp -U
+    fi
+    if [[ -x "$target_home/.local/bin/claude" ]]; then
+        update 'Claude Code' as_user "$target_home/.local/bin/claude" update
+    fi
+    if [[ -x "$target_home/.local/bin/codex" ]]; then
+        update 'Codex' as_user "$target_home/.local/bin/codex" update
+    fi
+    if [[ -x "$target_home/.opencode/bin/opencode" ]]; then
+        update 'OpenCode' as_user "$target_home/.opencode/bin/opencode" upgrade
+    fi
+    if [[ -s "$target_home/.nvm/nvm.sh" ]]; then
+        if $preflight; then
+            if check 'Pi npm package' - as_user bash -c '
+                set -eo pipefail
+                export NVM_DIR="$HOME/.nvm"
+                source "$NVM_DIR/nvm.sh"
+                status=0
+                npm outdated -g @earendil-works/pi-coding-agent --json || status=$?
+                # npm outdated returns 1 when updates are available.
+                if (( status > 1 )); then exit "$status"; fi
+            '; then parse_rows npm; fi
+        else
+            update 'installed Pi packages' as_user bash -c '
+                set -euo pipefail
+                export NVM_DIR="$HOME/.nvm"
+                source "$NVM_DIR/nvm.sh"
+                if npm list -g --depth=0 @earendil-works/pi-coding-agent >/dev/null 2>&1; then
+                    npm update -g --ignore-scripts @earendil-works/pi-coding-agent
+                    pi update
+                fi
+            '
+        fi
+    fi
+fi
+
+if ! $preflight && { $update_appimage || $update_tool; }; then
+    echo 'Other derivations (source builds, fonts, Kubernetes, Zed) keep their own update/rebuild workflows; their installers are not rerun here.'
+fi
+if $preflight; then
+    if (( ${#rows[@]} )); then
+        printf '%s\n' $'TYPE\tPACKAGE\tCURRENT\tNEW' "${rows[@]}" | awk -F '\t' '
+            { for (i=1; i<=4; i++) { cell[NR,i]=$i; if (length($i)>width[i]) width[i]=length($i) } }
+            END { for (r=1; r<=NR; r++) { for (i=1; i<=4; i++) if (i==4) print cell[r,i]; else printf "%*s  ", -width[i], cell[r,i] } }
+        '
+    elif (( ${#failures[@]} == 0 )); then
+        echo 'No updates found.'
+    fi
+elif (( ${#failures[@]} == 0 )); then
+    echo 'Updates completed.'
+fi
+if (( ${#failures[@]} )); then
+    printf 'Failed update/check: %s\n' "${failures[@]}" >&2
+    exit 1
+fi

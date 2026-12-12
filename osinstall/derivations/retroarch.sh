@@ -2,7 +2,7 @@
 set -euo pipefail
 
 source /etc/profile.d/vars.sh
-source /etc/profile.d/sources.sh
+source "${DERIVATION_SOURCES_FILE:-/etc/profile.d/sources.sh}"
 
 retroarch_version_file="/opt/appimages/retroarch.version"
 retroarch_config="/home/$TARGET_USERNAME/.config/retroarch"
@@ -42,6 +42,11 @@ EOF
     echo "$RETROARCH_VERSION" > "$retroarch_version_file"
 else
     echo "RetroArch AppImage already installed"
+fi
+
+# The OS updater refreshes the installed application and cores only.
+if [[ "${RETROARCH_UPDATE_ONLY:-false}" == true ]]; then
+    exit 0
 fi
 
 curl -fsSL --retry 3 -o "$workdir/retrobios-install.sh" https://abdess.github.io/retrobios/i
