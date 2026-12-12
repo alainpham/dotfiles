@@ -72,18 +72,7 @@ zypper in -y pantheon-wallpapers
 
 zypper in -y flatpak
 
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-sudo -u $TARGET_USERNAME flatpak override --user --filesystem=home
-flatpak install -y flathub org.filezillaproject.Filezilla
-flatpak install -y flathub com.github.tchx84.Flatseal
-flatpak install -y flathub org.gnome.Loupe
-flatpak install -y flathub org.kde.haruna
-flatpak install -y flathub io.mpv.Mpv
-flatpak install -y flathub org.videolan.VLC
-flatpak install -y flathub dev.lizardbyte.app.Sunshine
-flatpak install -y flathub com.moonlight_stream.Moonlight
-flatpak install -y flathub org.mozilla.firefox
-flatpak install -y flathub com.google.Chrome
+bash "/home/$TARGET_USERNAME/dotfiles/osinstall/derivations/desktopapps.sh"
 
 for pkg in MozillaFirefox MozillaFirefox-branding-openSUSE; do
     rpm -q "$pkg" >/dev/null 2>&1 && zypper rm -y "$pkg"
