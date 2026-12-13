@@ -15,3 +15,6 @@ pacman -S --needed --noconfirm \
     php \
     php-apache \
     php-sqlite
+
+pacman -S --needed --noconfirm \
+    raylib
