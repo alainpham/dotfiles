@@ -48,3 +48,11 @@ if [ ! -e /home/$TARGET_USERNAME/.local/bin/codex ]; then
 else
     echo codex already installed
 fi
+
+
+# install uv
+if [ ! -e "/home/$TARGET_USERNAME/.local/bin/uv" ]; then
+    curl -LsSf https://astral.sh/uv/install.sh | sudo -H -u "$TARGET_USERNAME" sh
+else
+    echo uv already installed
+fi
