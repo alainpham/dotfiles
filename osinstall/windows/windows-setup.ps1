@@ -167,10 +167,12 @@ public class NativeMethods {
             [Environment]::SetEnvironmentVariable("Path", $currentPath + ";" + $newPath, [EnvironmentVariableTarget]::Machine)
         }
     }},
-    @{ Title = "Install extra apps (VLC, GIMP, Inkscape, LibreHardwareMonitor)"; Action = {
+    @{ Title = "Install extra apps (VLC, GIMP, Inkscape, Blender, Godot, LibreHardwareMonitor)"; Action = {
         winget install --id VideoLAN.VLC                              -e --accept-source-agreements --accept-package-agreements --silent
         winget install --id GIMP.GIMP.3                               -e --accept-source-agreements --accept-package-agreements --silent
         winget install --id Inkscape.Inkscape                         -e --accept-source-agreements --accept-package-agreements --silent
+        winget install --id BlenderFoundation.Blender                 -e --accept-source-agreements --accept-package-agreements --silent
+        winget install --id GodotEngine.GodotEngine                    -e --accept-source-agreements --accept-package-agreements --silent
         winget install --id LibreHardwareMonitor.LibreHardwareMonitor  -e --accept-source-agreements --accept-package-agreements --silent
     }},
     @{ Title = "Install MSYS2"; Action = {
