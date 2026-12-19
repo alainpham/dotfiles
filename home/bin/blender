@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+# Find native Blender without resolving this wrapper back to itself.
+IFS=: read -r -a search_dirs <<< "$PATH"
+for directory in "${search_dirs[@]}" /run/current-system/sw/bin /usr/local/bin /usr/bin; do
+    candidate="${directory:-.}/blender"
+    if [[ -x "$candidate" && ! -d "$candidate" && ! "$candidate" -ef "${BASH_SOURCE[0]}" ]]; then
+        exec "$candidate" "$@"
+    fi
+done
+
+if command -v flatpak >/dev/null 2>&1 && flatpak info org.blender.Blender >/dev/null 2>&1; then
+    exec flatpak run org.blender.Blender "$@"
+fi
+
+echo 'Blender not found (native or Flatpak).' >&2
+exit 1
