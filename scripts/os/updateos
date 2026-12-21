@@ -296,7 +296,65 @@ if $update_appimage || $update_tool; then
     fi
 fi
 
+orca_update() {
+    local executable="$target_home/.local/bin/orca-ide" asset metadata version url digest
+    local installed_digest installed_version recorded_digest magic
+    [[ -f "$executable" && ! -L "$executable" ]] || return 0
+    # Only replace our AppImage, never a packaged CLI or a registered CLI shim.
+    magic=$(od -An -tx1 -j8 -N3 -- "$executable" | tr -d ' \n')
+    [[ "$magic" == 414902 ]] || return 0
+    case "$(uname -m)" in
+        x86_64) asset=orca-linux.AppImage ;;
+        aarch64|arm64) asset=orca-linux-arm64.AppImage ;;
+        *) failures+=('Orca IDE architecture'); return 0 ;;
+    esac
+    if ! check 'Orca IDE release' - curl -fsSL --connect-timeout 10 --max-time 30 \
+        https://api.github.com/repos/stablyai/orca/releases/latest; then
+        return 0
+    fi
+    if ! metadata=$(python3 -c '
+import json, re, sys
+release = json.load(sys.stdin)
+version = release["tag_name"].removeprefix("v")
+asset = next(a for a in release["assets"] if a["name"] == sys.argv[1])
+digest = asset.get("digest", "") or ""
+if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+    raise SystemExit("Orca release has no stable build with a SHA-256 digest")
+print(version, asset["browser_download_url"], digest.removeprefix("sha256:"), sep="\t")
+' "$asset" <<< "$results"); then
+        failures+=('Orca IDE release metadata')
+        return 0
+    fi
+    IFS=$'\t' read -r version url digest <<< "$metadata"
+    installed_digest=$(sha256sum < "$executable")
+    installed_digest=${installed_digest%% *}
+    [[ "$installed_digest" != "$digest" ]] || return 0
+    installed_version="build:${installed_digest:0:12}"
+    if [[ -r "$executable.version" ]]; then
+        IFS=$'\t' read -r installed_version recorded_digest < "$executable.version" || true
+        if [[ "$recorded_digest" != "$installed_digest" ]]; then
+            installed_version="build:${installed_digest:0:12}"
+        fi
+    fi
+    if $preflight; then
+        row tool 'Orca IDE' "$installed_version" "$version"
+        return 0
+    fi
+    update "Orca IDE ($installed_version -> $version)" as_user bash -c '
+        set -euo pipefail
+        executable=$1 version=$2 url=$3 digest=$4
+        download=$(mktemp "${executable}.XXXXXX")
+        trap '\''rm -f -- "$download"'\'' EXIT
+        curl -fL --connect-timeout 10 -o "$download" "$url"
+        printf "%s  %s\n" "$digest" "$download" | sha256sum --check --status
+        chmod 755 "$download"
+        mv -f -- "$download" "$executable"
+        printf "%s\t%s\n" "$version" "$digest" > "$executable.version"
+    ' bash "$executable" "$version" "$url" "$digest"
+}
+
 if $update_tool; then
+    orca_update
     if [[ -x /usr/local/bin/yt-dlp ]]; then
         update 'yt-dlp' as_root /usr/local/bin/yt-dlp -U
     fi
@@ -318,17 +376,13 @@ if $update_tool; then
                 status=0
                 npm outdated -g @earendil-works/pi-coding-agent --json || status=$?
                 # npm outdated returns 1 when updates are available.
-                if (( status > 1 )); then exit "$status"; fi
             '; then parse_rows npm; fi
         else
             update 'installed Pi packages' as_user bash -c '
                 set -euo pipefail
                 export NVM_DIR="$HOME/.nvm"
                 source "$NVM_DIR/nvm.sh"
-                if npm list -g --depth=0 @earendil-works/pi-coding-agent >/dev/null 2>&1; then
-                    npm update -g --ignore-scripts @earendil-works/pi-coding-agent
-                    pi update
-                fi
+                pi update --all
             '
         fi
     fi
