@@ -56,3 +56,34 @@ if [ ! -e "/home/$TARGET_USERNAME/.local/bin/uv" ]; then
 else
     echo uv already installed
 fi
+
+# install Orca IDE (orca is also the name of the GNOME screen reader)
+# https://orca.dev/docs/install
+if [ ! -e "/home/$TARGET_USERNAME/.local/bin/orca-ide" ] && [ ! -e /usr/bin/orca-ide ]; then
+    sudo -H -u "$TARGET_USERNAME" bash -c '
+        set -euo pipefail
+        case "$(uname -m)" in
+            x86_64) asset=orca-linux.AppImage ;;
+            aarch64|arm64) asset=orca-linux-arm64.AppImage ;;
+            *) echo "Unsupported architecture for Orca: $(uname -m)" >&2; exit 1 ;;
+        esac
+
+        mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+        download=$(mktemp "$HOME/.local/bin/.orca-ide.XXXXXX")
+        trap '\''rm -f -- "$download"'\'' EXIT
+        curl -fL -o "$download" "https://github.com/stablyai/orca/releases/latest/download/$asset"
+        chmod 755 "$download"
+        mv -f -- "$download" "$HOME/.local/bin/orca-ide"
+
+        cat > "$HOME/.local/share/applications/orca-ide.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Orca IDE
+Exec="$HOME/.local/bin/orca-ide" %U
+Terminal=false
+Categories=Development;IDE;
+EOF
+    '
+else
+    echo Orca IDE already installed
+fi

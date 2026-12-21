@@ -13,7 +13,6 @@ export WEBAPPSLIST="
     gdemo|grafana|https://emea.cloud.demokit.grafana.com/a/grafana-asserts-app/assertions?start=now-24h&end=now&search=productcatalogservice%20connected%20services&view=BY_ENTITY
     spotify|spotify|https://open.spotify.com/
     youtube|youtube|https://www.youtube.com/
-    grok|grok|https://grok.com/
     sd|chatgpt-color|https://stablediffusionweb.com/app/image-generator
     brm|chatgpt-color|https://stablediffusionweb.com/background-remover
     word|word|https://word.cloud.microsoft
