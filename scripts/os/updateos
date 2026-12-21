@@ -254,7 +254,7 @@ if $update_appimage || $update_tool; then
         }
         if $update_appimage; then
             appimage cemu "$CEMU_VERSION" "https://github.com/cemu-project/Cemu/releases/download/v$CEMU_VERSION/Cemu-$CEMU_VERSION-x86_64.AppImage"
-            appimage estation "$ESDE_VERSION" "https://gitlab.com/es-de/emulationstation-de/-/package_files/$ESDE_VERSION_ID/download"
+            appimage estation "$ESDE_VERSION" "https://packages.es-de.org/release/$ESDE_VERSION/ES-DE_x64.AppImage"
             appimage mgba "$(date +%Y-%m)" 'https://s3.amazonaws.com/mgba/mGBA-build-latest-appimage-x64.appimage'
             appimage mlvapp "$MLVAPP_VERSION" "https://github.com/ilia3101/MLV-App/releases/download/Qtv$MLVAPP_VERSION/MLVApp.v$MLVAPP_VERSION.Linux.x86_64.AppImage"
             appimage pcsx2 "$PCSX2_VERSION" "https://github.com/PCSX2/pcsx2/releases/download/v$PCSX2_VERSION/pcsx2-v$PCSX2_VERSION-linux-appimage-x64-Qt.AppImage"

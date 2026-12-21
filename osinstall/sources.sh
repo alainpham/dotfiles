@@ -31,10 +31,8 @@ export MLVAPP_VERSION=1.16
 # GAMING                     #
 ##############################
 
-# https://gitlab.com/es-de/emulationstation-de/-/releases
+# https://es-de.org/
 export ESDE_VERSION=3.5.0
-
-export ESDE_VERSION_ID=357718352
 
 # https://buildbot.libretro.com/stable/
 export RETROARCH_VERSION=1.22.2
