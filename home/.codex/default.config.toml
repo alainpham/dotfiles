@@ -1,0 +1,10 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+
+[mcp_servers.blender]
+command = "uvx"
+args = ["mcp-for-blender"]
+
+[mcp_servers.sculta]
+command = "npx"
+args = ["-y", "-p", "sculta-3d", "sculta-mcp"]

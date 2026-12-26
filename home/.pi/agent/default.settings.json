@@ -1,0 +1,18 @@
+{
+  "packages": [
+    "npm:pi-llama-cpp",
+    "npm:pi-web-access",
+    "npm:pi-playwright"
+  ],
+  "defaultProvider": "llama-local",
+  "defaultModel": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+  "defaultThinkingLevel": "low",
+  "llamaSettings": {
+    "servers": [
+      {
+        "url": "http://10.13.13.21:9931",
+        "id": "llama-local"
+      }
+    ]
+  }
+}
