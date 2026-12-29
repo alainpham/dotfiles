@@ -8,3 +8,7 @@ args = ["mcp-for-blender"]
 [mcp_servers.sculta]
 command = "npx"
 args = ["-y", "-p", "sculta-3d", "sculta-mcp"]
+
+[mcp_servers.browsermcp]
+command = "npx"
+args = ["@browsermcp/mcp@latest"]
