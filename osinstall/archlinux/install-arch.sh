@@ -109,7 +109,7 @@ partition=$(printf '%s\n' "$disk_layout" | awk '$2 == "part" { print $1 }')
 mkfs.ext4 -L archroot "$partition"
 mount -- "$partition" "$target"
 
-set -- base linux linux-firmware e2fsprogs grub sudo openssh git wget curl
+set -- base linux linux-firmware e2fsprogs grub sudo openssh git wget curl networkmanager dnsmasq
 cpu_vendor=$(awk '/^vendor_id[[:space:]]*:/ { print $3; exit }' /proc/cpuinfo)
 case "$cpu_vendor" in
     GenuineIntel) set -- "$@" intel-ucode ;;
@@ -125,20 +125,11 @@ printf 'LANG=en_US.UTF-8\n' > "$target/etc/locale.conf"
 printf '%s\n' "$hostname" > "$target/etc/hostname"
 arch-chroot "$target" locale-gen
 
-mkdir -p "$target/etc/systemd/network"
-cat > "$target/etc/systemd/network/20-wired.network" <<'NETWORK'
-[Match]
-Type=ether
-
-[Network]
-DHCP=yes
-NETWORK
-
 cat > "$target/etc/ssh/sshd_config.d/10-installer.conf" <<'SSH_CONFIG'
 PasswordAuthentication yes
 PermitRootLogin no
 SSH_CONFIG
-systemctl --root="$target" enable systemd-networkd.service systemd-resolved.service sshd.service
+systemctl --root="$target" enable NetworkManager.service sshd.service
 
 arch-chroot "$target" passwd -l root
 arch-chroot "$target" useradd -m -G wheel -s /bin/bash user
@@ -151,5 +142,4 @@ arch-chroot "$target" visudo -c
 
 arch-chroot "$target" grub-install --target=i386-pc --recheck "$disk"
 arch-chroot "$target" grub-mkconfig -o /boot/grub/grub.cfg
-ln -sfn /run/systemd/resolve/stub-resolv.conf "$target/etc/resolv.conf"
 sync
