@@ -65,9 +65,15 @@ case "$hostname" in
 esac
 [ "${#hostname}" -le 63 ] || fail 'The hostname must be at most 63 characters.'
 
-printf 'Time zone [UTC] (e.g. Europe/Paris): '
+printf 'Console keyboard layout [fr] (e.g. us or de-latin1): '
+IFS= read -r keymap
+keymap=${keymap:-fr}
+localectl --no-pager list-keymaps | grep -Fxq -- "$keymap" ||
+    fail "Unknown keyboard layout: $keymap. Run localectl list-keymaps to see available layouts."
+
+printf 'Time zone [Europe/Paris] (e.g. UTC): '
 IFS= read -r timezone
-timezone=${timezone:-UTC}
+timezone=${timezone:-Europe/Paris}
 case "$timezone" in
     /*|*..*|*[!a-zA-Z0-9_+/-]*) fail 'Enter a time zone such as UTC or Europe/Paris.' ;;
 esac
@@ -91,6 +97,10 @@ flock -n 9 || fail "An installation to $disk is already running."
 pacman -Sy --noconfirm
 [ "$(blockdev --getdiskseq "$disk")" = "$disk_seq" ] || fail "$disk changed after selection."
 check_disk
+
+case "$(tty)" in
+    /dev/tty[0-9]*) loadkeys -- "$keymap" ;;
+esac
 
 target=$(mktemp -d /mnt/arch-install.XXXXXX)
 trap cleanup 0
@@ -120,6 +130,7 @@ genfstab -U "$target" > "$target/etc/fstab"
 [ -s "$target/etc/fstab" ] || fail 'Could not generate fstab.'
 
 ln -sfn "$zone_file" "$target/etc/localtime"
+printf 'KEYMAP=%s\n' "$keymap" > "$target/etc/vconsole.conf"
 printf 'en_US.UTF-8 UTF-8\n' > "$target/etc/locale.gen"
 printf 'LANG=en_US.UTF-8\n' > "$target/etc/locale.conf"
 printf '%s\n' "$hostname" > "$target/etc/hostname"
