@@ -109,7 +109,7 @@ partition=$(printf '%s\n' "$disk_layout" | awk '$2 == "part" { print $1 }')
 mkfs.ext4 -L archroot "$partition"
 mount -- "$partition" "$target"
 
-set -- base linux linux-firmware e2fsprogs grub sudo openssh git
+set -- base linux linux-firmware e2fsprogs grub sudo openssh git wget curl
 cpu_vendor=$(awk '/^vendor_id[[:space:]]*:/ { print $3; exit }' /proc/cpuinfo)
 case "$cpu_vendor" in
     GenuineIntel) set -- "$@" intel-ucode ;;
